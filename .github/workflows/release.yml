@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          check-latest: true
+
+      - name: Get Version
+        id: version
+        run: echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+
+      - name: Build All Platforms
+        run: make build-all LDFLAGS="-ldflags \"-X main.Version=${{ steps.version.outputs.tag }} -s -w\""
+
+      - name: Package Binaries
+        run: |
+          cd dist
+          for f in *; do
+            if [ -f "$f" ] && [ "$f" != "checksums.txt" ]; then
+              tar czf "${f}.tar.gz" "$f"
+            fi
+          done
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Domain Probe ${{ steps.version.outputs.tag }}
+          body: |
+            ## Domain Probe ${{ steps.version.outputs.tag }}
+
+            ### Download
+            - [Linux amd64](https://github.com/MAliffadlan/maximum_scan_domain_GO/releases/download/${{ steps.version.outputs.tag }}/probe-go-linux-amd64.tar.gz)
+            - [Linux arm64](https://github.com/MAliffadlan/maximum_scan_domain_GO/releases/download/${{ steps.version.outputs.tag }}/probe-go-linux-arm64.tar.gz)
+            - [macOS amd64 (Intel)](https://github.com/MAliffadlan/maximum_scan_domain_GO/releases/download/${{ steps.version.outputs.tag }}/probe-go-darwin-amd64.tar.gz)
+            - [macOS arm64 (Apple Silicon)](https://github.com/MAliffadlan/maximum_scan_domain_GO/releases/download/${{ steps.version.outputs.tag }}/probe-go-darwin-arm64.tar.gz)
+            - [Windows amd64](https://github.com/MAliffadlan/maximum_scan_domain_GO/releases/download/${{ steps.version.outputs.tag }}/probe-go-windows-amd64.tar.gz)
+
+            ### Install
+            ```bash
+            tar xzf probe-go-*.tar.gz
+            sudo mv probe-go /usr/local/bin/
+            ```
+          files: |
+            dist/*.tar.gz
+            dist/checksums.txt
+          draft: false
+          prerelease: false
